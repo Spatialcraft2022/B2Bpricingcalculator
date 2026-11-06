@@ -35,6 +35,7 @@
         // Bind event listeners
         document.querySelectorAll('input[name="surveyType"]').forEach(r => r.addEventListener("change", toggleAreaInput));
         areaInput.addEventListener("input", updateTotal);
+        ["diffArea", "aerialArea", "aerialAreaUnit"].forEach(id => document.getElementById(id).addEventListener(id === "aerialArea" ? "input" : "change", updateTotal));
         document.getElementById("areaUnit").addEventListener("change", updateTotal);
         document.getElementById("smartMap").addEventListener("change", updateTotal);
         document.getElementById("aerialVideo").addEventListener("change", updateTotal);
@@ -83,9 +84,10 @@
         return r ? r.value : null;
     }
 
-    function surveyLines(type, area) {
+    function surveyLines(type, area, aerialArea) {
+        if (aerialArea === undefined) aerialArea = area;
         const topo = ["Topographical survey", calculateTopoCost(area)];
-        const aerial = ["Aerial survey", calculateAerialCost(area)];
+        const aerial = ["Aerial survey", calculateAerialCost(aerialArea)];
         switch (type) {
             case "topo": return [topo];
             case "aerial": return [aerial];
@@ -103,15 +105,22 @@
         const rawArea = parseFloat($("area").value);
         const unit = $("areaUnit").value;
         const area = rawArea * SQM_PER_UNIT[unit]; // always priced in sqm
-        const hasArea = !isNaN(area) && area > 0;
         const surveySel = !!getSurveyType();
+        const isGtm = getSurveyType() === "gtm" || getSurveyType() === "gtmdemarc";
+        const useDiff = isGtm && $("diffArea").checked;
+        $("diffAreaBox").hidden = !isGtm;
+        $("aerialAreaBox").hidden = !useDiff;
+        $("areaLabel").innerText = useDiff ? "Topographical survey area" : "Site area";
+        const rawAerial = parseFloat($("aerialArea").value);
+        const aerialArea = useDiff ? rawAerial * SQM_PER_UNIT[$("aerialAreaUnit").value] : area;
+        const hasArea = !isNaN(area) && area > 0 && (!useDiff || (!isNaN(aerialArea) && aerialArea > 0));
         const lines = [];
         let total = 0;
         const add = (label, cost) => { lines.push([label, cost]); total += cost; };
 
         if (hasArea) {
             const type = getSurveyType();
-            add(SURVEY_NAMES[type], surveyLines(type, area).reduce((s, l) => s + l[1], 0));
+            add(SURVEY_NAMES[type], surveyLines(type, area, aerialArea).reduce((s, l) => s + l[1], 0));
         }
         const sm = $("smartMap");
         const smCost = parseFloat(sm.value) || 0;
@@ -130,8 +139,10 @@
             : '<li class="empty">Nothing selected yet.</li>';
         $("totalCost").innerText = fmt(total);
         $("totalCostM").innerText = fmt(total);
+        const aUnit = $("aerialAreaUnit").value;
+        $("aerialAreaHint").innerText = useDiff && !isNaN(aerialArea) && aUnit !== "sqm" ? "= " + (Math.round(aerialArea * 100) / 100).toLocaleString("en-IN") + " sqm" : "";
         $("areaHint").innerText = surveySel
-            ? (hasArea ? (unit === "sqm" ? "" : "= " + (Math.round(area * 100) / 100).toLocaleString("en-IN") + " sqm") : "Enter the site area to see the price.")
+            ? (hasArea || useDiff ? (unit === "sqm" || isNaN(area) ? "" : "= " + (Math.round(area * 100) / 100).toLocaleString("en-IN") + " sqm") : "Enter the site area to see the price.")
             : "Select a survey type to enter the area.";
     }
 
@@ -141,6 +152,9 @@
         $("area").value = '';
         $("area").disabled = true;
         $("areaUnit").value = "sqm";
+        $("diffArea").checked = false;
+        $("aerialArea").value = "";
+        $("aerialAreaUnit").value = "sqm";
         $("smartMap").value = "0";
         $("aerialVideo").checked = false;
         $("vrWalkthrough").checked = false;

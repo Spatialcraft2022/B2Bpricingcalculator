@@ -26,9 +26,17 @@
         <label class="tile"><input type="radio" name="surveyType" value="gtmdemarc"><span class="box"><b>GTM + Demarcation</b></span></label>
       </div>
       <div class="field" style="margin-top:16px">
-        <label class="lbl" for="area">Site area</label>
+        <label class="lbl" for="area" id="areaLabel">Site area</label>
         <div class="area-row"><input type="number" id="area" placeholder="e.g. 20000" min="0" step="any" inputmode="decimal"><select id="areaUnit" aria-label="Area unit"><option value="sqm">sqm</option><option value="hectare">Hectares</option><option value="acre">Acres</option></select></div>
         <div class="hint" id="areaHint">Select a survey type to enter the area.</div>
+      </div>
+      <div class="field" id="diffAreaBox" hidden>
+        <label class="switch" style="border-top:0;padding-top:0"><input type="checkbox" id="diffArea"><span class="t"><b>Aerial survey area is different</b><span>Use a separate area for the aerial part</span></span></label>
+        <div id="aerialAreaBox" hidden style="margin-top:8px">
+          <label class="lbl" for="aerialArea">Aerial survey area</label>
+          <div class="area-row"><input type="number" id="aerialArea" placeholder="e.g. 50000" min="0" step="any" inputmode="decimal"><select id="aerialAreaUnit" aria-label="Aerial area unit"><option value="sqm">sqm</option><option value="hectare">Hectares</option><option value="acre">Acres</option></select></div>
+          <div class="hint" id="aerialAreaHint"></div>
+        </div>
       </div>
     </section>
 
