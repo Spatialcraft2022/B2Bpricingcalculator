@@ -65,6 +65,8 @@
     function fmt(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
 
     const SQM_PER_UNIT = { sqm: 1, hectare: 10000, acre: 4046.8564224 };
+    const BOUNDARY_MIN_AREA = 6670; // sqm
+    const BOUNDARY_MIN_COST = 35000; // flat price up to this area
     const DEMARCATION_COST = 15000;
     const BOUNDARY_RATE = 1.5; // ₹ per sqm
 
@@ -87,7 +89,9 @@
         switch (type) {
             case "topo": return [topo];
             case "aerial": return [aerial];
-            case "boundary": return [aerial, ["Boundary check survey (₹1.5/sqm)", area * BOUNDARY_RATE]];
+            case "boundary":
+                if (area <= BOUNDARY_MIN_AREA) return [["Boundary Survey & Demarcation", BOUNDARY_MIN_COST]];
+                return [aerial, ["Boundary check survey (₹1.5/sqm)", area * BOUNDARY_RATE]];
             case "gtm": return [topo, aerial];
             case "gtmdemarc": return [topo, aerial, ["Demarcation", DEMARCATION_COST]];
             default: return [];
