@@ -1,7 +1,5 @@
 
     document.addEventListener("DOMContentLoaded", function () {
-        const topoCheckbox = document.getElementById("topoCheckbox");
-        const aerialCheckbox = document.getElementById("aerialCheckbox");
         const areaInput = document.getElementById("area");
 
         const vrWalkthroughCheckbox = document.getElementById("vrWalkthrough");
@@ -10,6 +8,7 @@
 
         function toggleVRInputs() {
             const isChecked = vrWalkthroughCheckbox.checked;
+            document.getElementById('vrSub').classList.toggle('off', !isChecked);
             groundPointsInput.disabled = !isChecked;
             aerialPointsInput.disabled = !isChecked;
 
@@ -22,8 +21,9 @@
         }
 
         function toggleAreaInput() {
-            const isAnySurveySelected = topoCheckbox.checked || aerialCheckbox.checked;
+            const isAnySurveySelected = !!getSurveyType();
             areaInput.disabled = !isAnySurveySelected;
+            document.getElementById("areaUnit").disabled = !isAnySurveySelected;
 
             if (!isAnySurveySelected) {
                 areaInput.value = '';
@@ -33,9 +33,9 @@
         }
 
         // Bind event listeners
-        topoCheckbox.addEventListener("change", toggleAreaInput);
-        aerialCheckbox.addEventListener("change", toggleAreaInput);
+        document.querySelectorAll('input[name="surveyType"]').forEach(r => r.addEventListener("change", toggleAreaInput));
         areaInput.addEventListener("input", updateTotal);
+        document.getElementById("areaUnit").addEventListener("change", updateTotal);
         document.getElementById("smartMap").addEventListener("change", updateTotal);
         document.getElementById("aerialVideo").addEventListener("change", updateTotal);
         document.getElementById("vrWalkthrough").addEventListener("change", toggleVRInputs);
@@ -62,67 +62,88 @@
         return 74995 + (area - 200000) * 0.20;
     }
 
+    function fmt(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
+
+    const SQM_PER_UNIT = { sqm: 1, hectare: 10000, acre: 4046.8564224 };
+    const DEMARCATION_COST = 15000;
+    const BOUNDARY_RATE = 1.5; // ₹ per sqm
+
+    const SURVEY_NAMES = {
+        topo: "Topographical Survey",
+        aerial: "Aerial Survey",
+        boundary: "Boundary Survey & Demarcation",
+        gtm: "GTM (Go to Maps)",
+        gtmdemarc: "GTM + Demarcation"
+    };
+
+    function getSurveyType() {
+        const r = document.querySelector('input[name="surveyType"]:checked');
+        return r ? r.value : null;
+    }
+
+    function surveyLines(type, area) {
+        const topo = ["Topographical survey", calculateTopoCost(area)];
+        const aerial = ["Aerial survey", calculateAerialCost(area)];
+        switch (type) {
+            case "topo": return [topo];
+            case "aerial": return [aerial];
+            case "boundary": return [aerial, ["Boundary check survey (₹1.5/sqm)", area * BOUNDARY_RATE]];
+            case "gtm": return [topo, aerial];
+            case "gtmdemarc": return [topo, aerial, ["Demarcation", DEMARCATION_COST]];
+            default: return [];
+        }
+    }
+
     function updateTotal() {
-        const area = parseFloat(document.getElementById("area").value);
-        const isTopoSelected = document.getElementById("topoCheckbox").checked;
-        const isAerialSelected = document.getElementById("aerialCheckbox").checked;
-
-        let topoCost = 0;
-        let aerialCost = 0;
+        const $ = id => document.getElementById(id);
+        const rawArea = parseFloat($("area").value);
+        const unit = $("areaUnit").value;
+        const area = rawArea * SQM_PER_UNIT[unit]; // always priced in sqm
+        const hasArea = !isNaN(area) && area > 0;
+        const surveySel = !!getSurveyType();
+        const lines = [];
         let total = 0;
+        const add = (label, cost) => { lines.push([label, cost]); total += cost; };
 
-        if (!isNaN(area) && area > 0) {
-            if (isTopoSelected) {
-                topoCost = calculateTopoCost(area);
-                document.getElementById("topoCost").innerText = `₹${topoCost.toLocaleString()}`;
-                document.getElementById("topoCostRow").style.display = "block";
-            } else {
-                document.getElementById("topoCostRow").style.display = "none";
-            }
-
-            if (isAerialSelected) {
-                aerialCost = calculateAerialCost(area);
-                document.getElementById("aerialCost").innerText = `₹${aerialCost.toLocaleString()}`;
-                document.getElementById("aerialCostRow").style.display = "block";
-            } else {
-                document.getElementById("aerialCostRow").style.display = "none";
-            }
-
-            total += topoCost + aerialCost;
-        } else {
-            document.getElementById("topoCost").innerText = "₹0.00";
-            document.getElementById("aerialCost").innerText = "₹0.00";
+        if (hasArea) {
+            const type = getSurveyType();
+            add(SURVEY_NAMES[type], surveyLines(type, area).reduce((s, l) => s + l[1], 0));
+        }
+        const sm = $("smartMap");
+        const smCost = parseFloat(sm.value) || 0;
+        if (smCost) add("Smart map · " + sm.options[sm.selectedIndex].text.split(" — ")[0], smCost);
+        if ($("aerialVideo").checked) add("Aerial site video", 15000);
+        if ($("vrWalkthrough").checked) {
+            add("360° VR local walkthrough", 15000);
+            const g = Math.max(0, parseInt($("groundPoints").value) || 0);
+            const a = Math.max(0, parseInt($("aerialPoints").value) || 0);
+            if (g) add("Ground points × " + g, g * 500);
+            if (a) add("Aerial points × " + a, a * 3000);
         }
 
-        const smartMapCost = parseFloat(document.getElementById("smartMap").value) || 0;
-        total += smartMapCost;
-
-        if (document.getElementById("aerialVideo").checked) {
-            total += 15000;
-        }
-
-        if (document.getElementById("vrWalkthrough").checked) {
-            total += 15000;
-            total += (parseInt(document.getElementById("groundPoints").value) || 0) * 500;
-            total += (parseInt(document.getElementById("aerialPoints").value) || 0) * 3000;
-        }
-
-        document.getElementById("totalCost").innerText = `₹${total.toLocaleString()}`;
+        $("lines").innerHTML = lines.length
+            ? lines.map(l => "<li><span>" + l[0] + "</span><span>" + fmt(l[1]) + "</span></li>").join("")
+            : '<li class="empty">Nothing selected yet.</li>';
+        $("totalCost").innerText = fmt(total);
+        $("totalCostM").innerText = fmt(total);
+        $("areaHint").innerText = surveySel
+            ? (hasArea ? (unit === "sqm" ? "" : "= " + (Math.round(area * 100) / 100).toLocaleString("en-IN") + " sqm") : "Enter the site area to see the price.")
+            : "Select a survey type to enter the area.";
     }
 
     function resetForm() {
-        document.getElementById("topoCheckbox").checked = false;
-        document.getElementById("aerialCheckbox").checked = false;
-        document.getElementById("area").value = '';
-        document.getElementById("area").disabled = true;
-        document.getElementById("topoCost").innerText = "₹0.00";
-        document.getElementById("aerialCost").innerText = "₹0.00";
-        document.getElementById("totalCost").innerText = "₹0.00";
-
-        document.getElementById("smartMap").value = "0";
-        document.getElementById("aerialVideo").checked = false;
-        document.getElementById("vrWalkthrough").checked = false;
-        document.getElementById("groundPoints").value = "0";
-        document.getElementById("aerialPoints").value = "0";
-        document.getElementById("groundPoints").disabled = true;
-        document.getElementById("aerialPoints").disabled = true;}
+        const $ = id => document.getElementById(id);
+        document.querySelectorAll('input[name="surveyType"]').forEach(r => r.checked = false);
+        $("area").value = '';
+        $("area").disabled = true;
+        $("areaUnit").value = "sqm";
+        $("smartMap").value = "0";
+        $("aerialVideo").checked = false;
+        $("vrWalkthrough").checked = false;
+        $("groundPoints").value = "0";
+        $("aerialPoints").value = "0";
+        $("groundPoints").disabled = true;
+        $("aerialPoints").disabled = true;
+        $("vrSub").classList.add("off");
+        updateTotal();
+    }
