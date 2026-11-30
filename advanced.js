@@ -68,6 +68,10 @@
     const SQM_PER_UNIT = { sqm: 1, hectare: 10000, acre: 4046.8564224 };
     const BOUNDARY_MIN_AREA = 6670; // sqm
     const BOUNDARY_MIN_COST = 35000; // flat price up to this area
+    const GTM_MIN_AREA = 5000; // sqm
+    const GTM_MIN_COST = 30000; // flat GTM price up to this area
+    const GTM_EXTRA_AERIAL_RATE = 0.5; // ₹ per sqm of aerial area beyond GTM_MIN_AREA
+    const DEMARCATION_MIN_COST = 10000; // demarcation price up to GTM_MIN_AREA
     const DEMARCATION_COST = 15000;
     const BOUNDARY_RATE = 1.5; // ₹ per sqm
 
@@ -94,8 +98,13 @@
             case "boundary":
                 if (area <= BOUNDARY_MIN_AREA) return [["Boundary Survey & Demarcation", BOUNDARY_MIN_COST]];
                 return [aerial, ["Boundary check survey (₹1.5/sqm)", area * BOUNDARY_RATE]];
-            case "gtm": return [topo, aerial];
-            case "gtmdemarc": return [topo, aerial, ["Demarcation", DEMARCATION_COST]];
+            case "gtm":
+            case "gtmdemarc": {
+                const small = area <= GTM_MIN_AREA; // decided by the property (topo) area
+                const extra = small ? Math.max(0, aerialArea - GTM_MIN_AREA) * GTM_EXTRA_AERIAL_RATE : 0;
+                const base = small ? [["GTM (Go to Maps)", GTM_MIN_COST + extra]] : [topo, aerial];
+                return type === "gtm" ? base : base.concat([["Demarcation", small ? DEMARCATION_MIN_COST : DEMARCATION_COST]]);
+            }
             default: return [];
         }
     }
